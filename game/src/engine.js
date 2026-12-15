@@ -1,134 +1,179 @@
-// Spot-the-difference engine: pure state, no canvas, no clock of its own.
-// The renderer feeds it clicks and seconds; the tests feed it the same.
+// The Twin Tea House — pure game state. No DOM, no canvas: the renderer
+// reads this state, the tests drive it directly.
+//
+// Rules: three levels, seven differences each, 150 seconds per level.
+// A find scores 100 plus 25 per streak step; a wrong click costs five
+// seconds and breaks the streak; three hints per level point at the oldest
+// unfound difference; clearing a level banks two points per second left.
 
-import { SCENES } from './scenes.js';
+import { LEVELS } from './scenes.js';
 
+export const LEVEL_SECONDS = 150;
 export const HINTS_PER_LEVEL = 3;
-export const WRONG_CLICK_SECONDS = 5;
-export const POINTS_PER_FIND = 100;
+export const MISS_PENALTY_SECONDS = 5;
+export const HINT_PULSE_SECONDS = 3.2;
 
 export function newGame() {
-  return {
+  const state = {
     levelIndex: 0,
+    status: 'playing', // playing | cleared | timeup | won
     score: 0,
+    levelStartScore: 0,
     streak: 0,
     bestStreak: 0,
-    mistakes: 0,
-    hintsUsed: 0,
-    finished: false,
-    won: false,
-    level: startLevel(0),
-  };
-}
-
-export function startLevel(levelIndex) {
-  const scene = SCENES[levelIndex];
-  return {
-    scene,
-    found: scene.differences.map(() => false),
-    secondsLeft: scene.seconds,
+    found: [],
     hintsLeft: HINTS_PER_LEVEL,
     hintIndex: -1,
-    hintSeconds: 0,
-    lastMiss: null,
-    cleared: false,
-    failed: false,
+    hintTtl: 0,
+    timeLeft: LEVEL_SECONDS,
+    miss: null, // { panel, x, y, ttl }
+    banner: '',
+    lastBonus: 0,
+    lastPoints: 0,
   };
+  startLevel(state, 0, { keepScore: false });
+  return state;
 }
 
-export function foundCount(level) {
-  return level.found.filter(Boolean).length;
+export function startLevel(state, levelIndex, { keepScore = true } = {}) {
+  state.levelIndex = levelIndex;
+  state.status = 'playing';
+  if (!keepScore) state.score = 0;
+  state.levelStartScore = state.score;
+  state.streak = 0;
+  state.found = LEVELS[levelIndex].diffs.map(() => false);
+  state.hintsLeft = HINTS_PER_LEVEL;
+  state.hintIndex = -1;
+  state.hintTtl = 0;
+  state.timeLeft = LEVEL_SECONDS;
+  state.miss = null;
+  state.lastBonus = 0;
+  state.lastPoints = 0;
+  state.banner = LEVELS[levelIndex].brief;
+  return state;
 }
 
-export function remainingCount(level) {
-  return level.found.length - foundCount(level);
+export function levelOf(state) {
+  return LEVELS[state.levelIndex];
 }
 
-// A click in panel space (either twin). Returns what happened so the
-// renderer can ring, buzz or celebrate without re-deriving the rules.
-export function clickPanel(game, px, py) {
-  const level = game.level;
-  if (game.finished || level.cleared || level.failed) return { kind: 'locked' };
+export function foundCount(state) {
+  return state.found.filter(Boolean).length;
+}
+
+export function remainingCount(state) {
+  return state.found.length - foundCount(state);
+}
+
+export function starsFor(score) {
+  if (score >= 3200) return 3;
+  if (score >= 2400) return 2;
+  if (score >= 1500) return 1;
+  return 0;
+}
+
+// Click in panel design space (600x500). `panel` is 0 for the original,
+// 1 for the twin — either panel counts, the differences live in both.
+export function clickPanel(state, panel, x, y) {
+  if (state.status !== 'playing') return { type: 'ignored' };
+  const diffs = levelOf(state).diffs;
   let best = -1;
   let bestDist = Infinity;
-  level.scene.differences.forEach((diff, i) => {
-    if (level.found[i]) return;
-    const dist = Math.hypot(px - diff.x, py - diff.y);
-    if (dist <= diff.r && dist < bestDist) { best = i; bestDist = dist; }
+  diffs.forEach((diff, i) => {
+    if (state.found[i]) return;
+    const dist = Math.hypot(x - diff.x, y - diff.y);
+    if (dist <= diff.r && dist < bestDist) {
+      best = i;
+      bestDist = dist;
+    }
   });
+
   if (best === -1) {
-    game.mistakes += 1;
-    game.streak = 0;
-    level.secondsLeft = Math.max(0, level.secondsLeft - WRONG_CLICK_SECONDS);
-    level.lastMiss = { x: px, y: py, seconds: 0.9 };
-    if (level.secondsLeft <= 0) level.failed = true;
-    return { kind: 'miss', secondsLost: WRONG_CLICK_SECONDS };
+    state.streak = 0;
+    state.timeLeft = Math.max(0, state.timeLeft - MISS_PENALTY_SECONDS);
+    state.miss = { panel, x, y, ttl: 0.9 };
+    state.banner = `Not there — minus ${MISS_PENALTY_SECONDS} seconds.`;
+    if (state.timeLeft <= 0) {
+      state.status = 'timeup';
+      state.banner = 'Time up.';
+    }
+    return { type: 'miss', penalty: MISS_PENALTY_SECONDS };
   }
-  level.found[best] = true;
-  if (level.hintIndex === best) { level.hintIndex = -1; level.hintSeconds = 0; }
-  game.streak += 1;
-  game.bestStreak = Math.max(game.bestStreak, game.streak);
-  const points = POINTS_PER_FIND + (game.streak - 1) * 25;
-  game.score += points;
-  const cleared = remainingCount(level) === 0;
-  if (cleared) {
-    level.cleared = true;
-    game.score += Math.ceil(level.secondsLeft) * 2; // time bonus
+
+  state.found[best] = true;
+  state.streak += 1;
+  state.bestStreak = Math.max(state.bestStreak, state.streak);
+  const points = 100 + (state.streak - 1) * 25;
+  state.lastPoints = points;
+  state.score += points;
+  if (state.hintIndex === best) {
+    state.hintIndex = -1;
+    state.hintTtl = 0;
   }
-  return { kind: 'found', index: best, points, cleared, label: level.scene.differences[best].label };
+  state.miss = null;
+  const diff = diffs[best];
+  state.banner = `Found it — ${diff.label}. +${points}`;
+
+  let bonus = 0;
+  if (remainingCount(state) === 0) {
+    bonus = Math.ceil(state.timeLeft) * 2;
+    state.lastBonus = bonus;
+    state.score += bonus;
+    state.status = state.levelIndex === LEVELS.length - 1 ? 'won' : 'cleared';
+    state.banner = state.status === 'won'
+      ? 'Every twin matched. The tea house is at peace.'
+      : `Level clear — time bonus +${bonus}.`;
+  }
+  return { type: 'found', index: best, diff, points, bonus };
 }
 
-// Spend a hint: the oldest unfound difference pulses for a few seconds.
-export function useHint(game) {
-  const level = game.level;
-  if (game.finished || level.cleared || level.failed) return { kind: 'locked' };
-  if (level.hintsLeft <= 0) return { kind: 'no-hints' };
-  const index = level.found.findIndex((f) => !f);
-  if (index === -1) return { kind: 'locked' };
-  level.hintsLeft -= 1;
-  game.hintsUsed += 1;
-  level.hintIndex = index;
-  level.hintSeconds = 3.2;
-  return { kind: 'hint', index, label: level.scene.differences[index].label };
+// Spend a hint: it pulses on the oldest unfound difference for a few
+// seconds. Returns the difference it points at, or null when no hint can
+// be spent (none left, level over, or nothing left to find).
+export function useHint(state) {
+  if (state.status !== 'playing' || state.hintsLeft <= 0) return null;
+  const index = state.found.findIndex((f) => !f);
+  if (index === -1) return null;
+  state.hintsLeft -= 1;
+  state.hintIndex = index;
+  state.hintTtl = HINT_PULSE_SECONDS;
+  state.banner = 'The pink ring knows something…';
+  return levelOf(state).diffs[index];
 }
 
-export function tick(game, dt) {
-  const level = game.level;
-  if (game.finished || level.cleared || level.failed) return;
-  level.secondsLeft = Math.max(0, level.secondsLeft - dt);
-  if (level.hintSeconds > 0) {
-    level.hintSeconds -= dt;
-    if (level.hintSeconds <= 0) level.hintIndex = -1;
+export function tick(state, dt) {
+  if (state.hintTtl > 0) {
+    state.hintTtl = Math.max(0, state.hintTtl - dt);
+    if (state.hintTtl === 0) state.hintIndex = -1;
   }
-  if (level.lastMiss) {
-    level.lastMiss.seconds -= dt;
-    if (level.lastMiss.seconds <= 0) level.lastMiss = null;
+  if (state.miss) {
+    state.miss.ttl -= dt;
+    if (state.miss.ttl <= 0) state.miss = null;
   }
-  if (level.secondsLeft <= 0) level.failed = true;
-}
-
-// Move on after a cleared level; after the last one the game is won.
-export function advance(game) {
-  if (!game.level.cleared) return false;
-  if (game.levelIndex >= SCENES.length - 1) {
-    game.finished = true;
-    game.won = true;
-    return true;
+  if (state.status !== 'playing') return state;
+  state.timeLeft = Math.max(0, state.timeLeft - dt);
+  if (state.timeLeft <= 0) {
+    state.status = 'timeup';
+    state.banner = 'Time up.';
   }
-  game.levelIndex += 1;
-  game.level = startLevel(game.levelIndex);
-  game.streak = 0;
-  return true;
+  return state;
 }
 
-export function retryLevel(game) {
-  game.level = startLevel(game.levelIndex);
-  game.streak = 0;
+// Enter / button: cleared -> next level, timeup -> retry, won -> new game.
+export function advance(state) {
+  if (state.status === 'cleared') {
+    return startLevel(state, state.levelIndex + 1, { keepScore: true });
+  }
+  if (state.status === 'timeup') return retryLevel(state);
+  if (state.status === 'won') {
+    const fresh = newGame();
+    Object.assign(state, fresh);
+    return state;
+  }
+  return state;
 }
 
-export function starsFor(game) {
-  if (!game.won) return 0;
-  if (game.mistakes <= 3 && game.hintsUsed <= 2) return 3;
-  if (game.mistakes <= 8 && game.hintsUsed <= 5) return 2;
-  return 1;
+export function retryLevel(state) {
+  state.score = state.levelStartScore;
+  return startLevel(state, state.levelIndex, { keepScore: true });
 }

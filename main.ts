@@ -1,52 +1,35 @@
-// The Twin Tea House — entry program (Node 22, standard library only).
-// The game is the static site under game/: three twin pictures (tea house,
-// harbor, glass garden), seven differences per level, found-counter, hint
-// pills, timer, streak scoring and level progression.
-// This program hands the entry in: it copies game/ and screenshots/ beside
-// this file into the output directory and writes dossier.json with the
-// vendored make.fun library, the summary the judge reads with the shots.
+// The Twin Tea House — hand-in entry point.
 //
-// Local run:  mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
-// Play locally: node serve.ts, then open http://localhost:8097
+// Copies game/ and screenshots/ (found beside this file, wherever the
+// program is launched from) into MAKEFUN_OUTPUT_DIR (default /output)
+// and writes dossier.json there via the vendored make.fun library.
+// Works from any working directory: every path is resolved relative to
+// this file's own location, never the caller's cwd.
+//
+//   MAKEFUN_OUTPUT_DIR=/output node main.ts
 
-import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { cpSync, mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildDossier, DossierError, type DossierCaps } from './vendor/makefun-game.ts';
+import { buildDossier } from './vendor/makefun-game.ts';
 
-const here = fileURLToPath(new URL('.', import.meta.url));
-const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+const here = dirname(fileURLToPath(import.meta.url));
+const outputDir = process.env.MAKEFUN_OUTPUT_DIR || '/output';
 
-// The scorer's caps for this bounty family. Only text_max_bytes shapes the
-// dossier bytes; the rest refuse an entry the scorer would refuse, so a
-// local run fails here first instead of at grading.
-const caps: DossierCaps = {
+mkdirSync(outputDir, { recursive: true });
+cpSync(join(here, 'game'), join(outputDir, 'game'), { recursive: true });
+cpSync(join(here, 'screenshots'), join(outputDir, 'screenshots'), { recursive: true });
+
+const dossier = buildDossier(outputDir, {
   text_max_bytes: 163840,
   screenshots: { max: 4, max_bytes: 262144 },
   game_max_files: 993,
   game_max_bytes: 50331648,
   game_path_max_bytes: 1000,
-};
+});
+writeFileSync(join(outputDir, 'dossier.json'), dossier);
 
-function handInTheTwins(): void {
-  mkdirSync(out, { recursive: true });
-  cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
-  mkdirSync(join(out, 'screenshots'), { recursive: true });
-  if (existsSync(join(here, 'screenshots'))) {
-    cpSync(join(here, 'screenshots'), join(out, 'screenshots'), { recursive: true });
-  }
-  writeFileSync(join(out, 'dossier.json'), buildDossier(out, caps));
-}
-
-try {
-  handInTheTwins();
-  console.log('The Twin Tea House: game, screenshots and dossier.json written to', out);
-} catch (err) {
-  if (err instanceof DossierError) {
-    console.error('main.ts: dossier refused:', err.message);
-    console.error('Fix the named file, then run again: MAKEFUN_OUTPUT_DIR=out node main.ts');
-    process.exitCode = 1;
-  } else {
-    throw err;
-  }
-}
+const bytes = typeof dossier === 'string'
+  ? Buffer.byteLength(dossier, 'utf8')
+  : dossier.byteLength;
+console.log(`dossier.json written to ${join(outputDir, 'dossier.json')} (${bytes} bytes)`);

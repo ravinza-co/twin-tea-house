@@ -1,19 +1,27 @@
-// Tiny static server for game/ — `node serve.ts`, then open
-// http://localhost:8097/ . Node stdlib only.
+// The Twin Tea House — tiny static server for local play and screenshots.
+//
+//   node serve.ts        ->  http://localhost:8097
+//
+// Serves game/ (found beside this file) with no dependencies.
+
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { dirname, extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), 'game');
-const PORT = 8097;
+const here = dirname(fileURLToPath(import.meta.url));
+const root = join(here, 'game');
+const port = 8097;
+
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
-  '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.svg': 'image/svg+xml',
 };
 
 const server = createServer(async (req, res) => {
@@ -21,10 +29,10 @@ const server = createServer(async (req, res) => {
     const url = new URL(req.url || '/', 'http://localhost');
     let path = decodeURIComponent(url.pathname);
     if (path === '/') path = '/index.html';
-    const file = normalize(join(ROOT, path));
-    if (file !== ROOT && !file.startsWith(ROOT + '/')) {
-      res.writeHead(403, { 'content-type': 'text/plain' });
-      res.end('forbidden'); return;
+    const file = normalize(join(root, path));
+    if (!file.startsWith(root)) {
+      res.writeHead(403).end('forbidden');
+      return;
     }
     const body = await readFile(file);
     res.writeHead(200, {
@@ -33,8 +41,10 @@ const server = createServer(async (req, res) => {
     });
     res.end(body);
   } catch {
-    res.writeHead(404, { 'content-type': 'text/plain' });
-    res.end('not found');
+    res.writeHead(404, { 'content-type': 'text/plain' }).end('not found');
   }
 });
-server.listen(PORT, () => console.log(`The Twin Tea House at http://localhost:${PORT}/`));
+
+server.listen(port, () => {
+  console.log(`The Twin Tea House at http://localhost:${port}`);
+});
