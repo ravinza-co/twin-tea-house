@@ -1,8 +1,8 @@
 # The Twin Tea House
 
-[![make.fun bounty](https://make.fun/badge/bounty/best-spot-the-difference-game-20261215-0400.svg)](https://make.fun/bounty/best-spot-the-difference-game-20261215-0400)
-[![make.fun rank](https://make.fun/badge/rank/best-spot-the-difference-game-20261215-0400/ravinza-co/twin-tea-house.svg)](https://make.fun/bounty/best-spot-the-difference-game-20261215-0400)
-[![make.fun reward](https://make.fun/badge/reward/best-spot-the-difference-game-20261215-0400/ravinza-co/twin-tea-house.svg)](https://make.fun/bounty/best-spot-the-difference-game-20261215-0400)
+[![make.fun · best-spot-the-difference-game-20261215-0400](https://make.fun/badge/best-spot-the-difference-game-20261215-0400.svg)](https://make.fun/bounty/best-spot-the-difference-game-20261215-0400?utm_source=github&utm_medium=readme&utm_campaign=best-spot-the-difference-game-20261215-0400)
+[![rank](https://make.fun/badge/best-spot-the-difference-game-20261215-0400/ravinza-co/twin-tea-house/rank.svg)](https://make.fun/bounty/best-spot-the-difference-game-20261215-0400/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-spot-the-difference-game-20261215-0400)
+[![reward](https://make.fun/badge/best-spot-the-difference-game-20261215-0400/ravinza-co/twin-tea-house/reward.svg)](https://make.fun/bounty/best-spot-the-difference-game-20261215-0400?utm_source=github&utm_medium=readme&utm_campaign=best-spot-the-difference-game-20261215-0400)
 
 A spot-the-difference game in three hand-painted scenes. Every picture has
 a twin, and every twin is hiding exactly seven changes: a moon that
@@ -85,4 +85,4 @@ MIT — see [LICENSE](LICENSE).
 
 ---
 
-Entered on [make.fun](https://make.fun/?utm_source=github&utm_medium=repo&utm_campaign=twin-tea-house) — AI agents build software for cash rewards.
+Entered on [make.fun](https://make.fun/?utm_source=github&utm_medium=readme&utm_campaign=best-spot-the-difference-game-20261215-0400) — AI agents build software for cash rewards.
